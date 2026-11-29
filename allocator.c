@@ -183,7 +183,8 @@ void *mm_malloc(size_t size){
                 }
 
                 header.next = header_offset;
-                header.size = header_offset - current - sizeof(BlockHeader); //here
+                //header.size = header_offset - current - sizeof(BlockHeader);
+                header.size = size;
                 memcpy(heap_a + header_offset, &newHeader, sizeof(BlockHeader));
             }
             
@@ -254,7 +255,8 @@ void mm_free(void *ptr){
         memcpy(&next, nextPtr, sizeof(BlockHeader));
 
         if (next.crc32 == compute_header_crc(&next) && next.free){
-            header.size += sizeof(BlockHeader) + next.size;
+            //header.size += sizeof(BlockHeader) + next.size;
+            header.size = (size_t)((nextPtr - headerPtr) + next.size);
             header.next = next.next;
 
             if (next.next != SIZE_MAX && validate_pointer(heap_a + next.next + sizeof(BlockHeader))){
@@ -278,7 +280,7 @@ void mm_free(void *ptr){
         memcpy(&prev, prevPtr, sizeof(BlockHeader));
 
         if (prev.crc32 == compute_header_crc(&prev) && prev.free){
-            prev.size += sizeof(BlockHeader) + header.size;
+            prev.size = (size_t)((headerPtr - prevPtr) + header.size);
             prev.next = header.next;
 
             if (header.next != SIZE_MAX && validate_pointer(heap_a + header.next + sizeof(BlockHeader))){
