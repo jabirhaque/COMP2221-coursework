@@ -66,6 +66,18 @@ static uint32_t compute_state_crc(const AllocatorState *state) {
     return calc_crc32(&copy, sizeof(copy));
 }
 
+static bool validate_pointer(void *ptr){
+    if (ptr == NULL || heap_a == NULL || (uint8_t *) ptr < heap_a + sizeof(AllocatorState) + sizeof(BlockHeader) || (uint8_t *) ptr >= heap_a + heap_size_a) return false;
+    if (((size_t) ptr - (size_t) heap_a) % PAYLOAD_ALIGNMENT != 0) return false;
+
+    uint8_t *headerAddress = (uint8_t*) ptr - sizeof(BlockHeader);
+    BlockHeader header = {0};
+    memcpy(&header, headerAddress, sizeof(BlockHeader));
+    if (header.crc32 != compute_header_crc(&header)) return false;
+
+    return true;
+}
+
 int mm_init(uint8_t *heap, size_t heap_size){
     heap_a = NULL;
     heap_size_a = 0;
@@ -171,7 +183,7 @@ void *mm_malloc(size_t size){
                 }
 
                 header.next = header_offset;
-                header.size = header_offset - current - sizeof(BlockHeader);
+                header.size = header_offset - current - sizeof(BlockHeader); //here
                 memcpy(heap_a + header_offset, &newHeader, sizeof(BlockHeader));
             }
             
@@ -187,21 +199,11 @@ void *mm_malloc(size_t size){
     return NULL;
 }
 
-bool validate_pointer(void *ptr){
-    if (ptr == NULL || heap_a == NULL || ptr < heap_a + sizeof(AllocatorState) + sizeof(BlockHeader) || ptr >= heap_a + heap_size_a) return false;
-    if (((size_t) ptr - (size_t) heap_a) % PAYLOAD_ALIGNMENT != 0) return false;
-
-    int8_t *headerAddress = (int8_t*) ptr - sizeof(BlockHeader);
-    BlockHeader header = {0};
-    memcpy(&header, headerAddress, sizeof(BlockHeader));
-    if (header.crc32 != compute_header_crc(&header)) return false;
-
-    return true;
-}
-
 size_t mm_read(void *ptr, size_t offset, void *buf, size_t len){
     if (!validate_pointer(ptr)) return 0;
-    int8_t *headerPtr = (int8_t*) ptr - sizeof(BlockHeader);
+    if (len == 0) return 0;
+
+    uint8_t *headerPtr = (uint8_t*) ptr - sizeof(BlockHeader);
     BlockHeader header = {0};
     memcpy(&header, headerPtr, sizeof(BlockHeader));
 
@@ -209,14 +211,16 @@ size_t mm_read(void *ptr, size_t offset, void *buf, size_t len){
 
     if (offset >= header.size || offset + len > header.size) return 0;
 
-    memcpy(buf, (int8_t*)ptr + offset, len);
+    memcpy(buf, (uint8_t*)ptr + offset, len);
 
     return len;
 }
 
 size_t mm_write(void *ptr, size_t offset, const void *src, size_t len){
     if (!validate_pointer(ptr)) return 0;
-    int8_t *headerPtr = (int8_t*) ptr - sizeof(BlockHeader);
+    if (len == 0) return 0;
+
+    uint8_t *headerPtr = (uint8_t*) ptr - sizeof(BlockHeader);
     BlockHeader header = {0};
     memcpy(&header, headerPtr, sizeof(BlockHeader));
 
@@ -224,7 +228,7 @@ size_t mm_write(void *ptr, size_t offset, const void *src, size_t len){
 
     if (offset >= header.size || offset + len > header.size) return 0;
 
-    memcpy((int8_t*)ptr + offset, src, len);
+    memcpy((uint8_t*)ptr + offset, src, len);
 
     return len;
 }
@@ -237,7 +241,7 @@ void mm_free(void *ptr){
     memcpy(&state, heap_a, sizeof(AllocatorState));
     if (state.crc32 != compute_state_crc(&state)) return;
 
-    int8_t* headerPtr = (int8_t*) ptr - sizeof(BlockHeader);
+    uint8_t* headerPtr = (uint8_t*) ptr - sizeof(BlockHeader);
     BlockHeader header = {0};
 
     memcpy(&header, headerPtr, sizeof(BlockHeader));
@@ -245,7 +249,7 @@ void mm_free(void *ptr){
     header.free = true;
     
     if (header.next != SIZE_MAX){
-        int8_t *nextPtr = heap_a + header.next;
+        uint8_t *nextPtr = heap_a + header.next;
         BlockHeader next = {0};
         memcpy(&next, nextPtr, sizeof(BlockHeader));
 
@@ -254,7 +258,7 @@ void mm_free(void *ptr){
             header.next = next.next;
 
             if (next.next != SIZE_MAX && validate_pointer(heap_a + next.next + sizeof(BlockHeader))){
-                int8_t *nextNextPtr = heap_a + next.next;
+                uint8_t *nextNextPtr = heap_a + next.next;
                 BlockHeader nextNext = {0};
                 memcpy(&nextNext, nextNextPtr, sizeof(BlockHeader));
                 nextNext.prev = headerPtr - heap_a;
@@ -266,10 +270,10 @@ void mm_free(void *ptr){
 
     bool prevMerged = false;
     size_t payloadSize;
-    int8_t *payloadAddress;
+    uint8_t *payloadAddress;
 
     if (header.prev != SIZE_MAX){
-        int8_t *prevPtr = heap_a + header.prev;
+        uint8_t *prevPtr = heap_a + header.prev;
         BlockHeader prev = {0};
         memcpy(&prev, prevPtr, sizeof(BlockHeader));
 
@@ -278,7 +282,7 @@ void mm_free(void *ptr){
             prev.next = header.next;
 
             if (header.next != SIZE_MAX && validate_pointer(heap_a + header.next + sizeof(BlockHeader))){
-                int8_t *nextPtr = heap_a + header.next;
+                uint8_t *nextPtr = heap_a + header.next;
                 BlockHeader next = {0};
                 memcpy(&next, nextPtr, sizeof(BlockHeader));
                 next.prev = prevPtr - heap_a;
@@ -300,7 +304,7 @@ void mm_free(void *ptr){
         memcpy(headerPtr, &header, sizeof(BlockHeader));   
     }
 
-    int8_t *payload = (int8_t*) payloadAddress;
+    uint8_t *payload = (uint8_t*) payloadAddress;
     size_t baseOffset = (size_t) (payloadAddress - heap_a);
 
     for (size_t i = 0; i < payloadSize; i++){
