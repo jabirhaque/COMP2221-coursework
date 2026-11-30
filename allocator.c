@@ -142,7 +142,6 @@ void *mm_malloc(size_t size){
         memcpy(&header, heap_a + current, sizeof(BlockHeader));
 
         if (header.crc32 != compute_header_crc(&header)) return NULL;
-        if (header.payload_crc32 != calc_crc32(heap_a + current + sizeof(BlockHeader), header.size)) return NULL;
 
         if (header.free && header.size >= size){
             header.free = false;
