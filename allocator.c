@@ -324,3 +324,23 @@ void mm_free(void *ptr){
         memcpy(headerPtr, &header, sizeof(BlockHeader));   
     }
 }
+
+void *mm_realloc(void *ptr, size_t size){
+    if (!ptr) return mm_malloc(size);
+
+    if (!validate_pointer(ptr) || size == 0) return NULL;
+
+    BlockHeader header = {0};
+    memcpy(&header, (uint8_t *) ptr - sizeof(BlockHeader), sizeof(BlockHeader));
+    if (header.size == size) return ptr;
+
+    uint8_t *newPtr = (uint8_t *) mm_malloc(size);
+    if (!newPtr) return NULL;
+
+    size_t copy_len = (size < header.size) ? size : header.size;
+
+    mm_write(newPtr, 0, ptr, copy_len);
+    mm_free(ptr);
+
+    return newPtr;
+}
